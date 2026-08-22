@@ -50,6 +50,7 @@ import json
 import re
 import sys
 import shutil
+from datetime import date
 from pathlib import Path
 from statistics import mean
 
@@ -160,15 +161,38 @@ def extract_data_array(html_text, varname="DATA"):
 
 
 def extract_prev_year(html_text, default):
-    m = re.search(r"Dimensionsdata (\d{4})", html_text)
+    # Matchar både originalformatet ("Dimensionsdata 2024") och det nya
+    # per-dimension-formatet ("A,B,D,F: 2024 · C,E: 2025") — A/B/D/F-talet
+    # är den frusna vintage som nästa körnings "prev" ska utgå från.
+    m = re.search(r"A,B,D,F:\s*(\d{4})", html_text) or re.search(r"Dimensionsdata (\d{4})", html_text)
     return int(m.group(1)) if m else default
 
 
-def build_html(old_html, new_data, prev_data, year, prev_year):
-    """Bygger ny index.html-text utifrån mall i old_html, med DATA/DATA_PREV + delta-UI."""
+BASE_TR = (
+    'tr.innerHTML=`<td style="text-align:right;color:#999">${m.rank}</td>'
+    '<td style="color:${HL_COLORS[m.id]||\'#111\'};font-weight:${isHL?\'500\':\'400\'}">${m.name}</td>'
+    '<td style="text-align:right;font-weight:500">${(m.score*100).toFixed(1)}</td>'
+    '<td style="text-align:right;color:#666">${fmt(m.A)}</td>'
+    '<td style="text-align:right;color:#666">${fmt(m.B)}</td>'
+    '<td style="text-align:right;color:#666">${fmt(m.C)}</td>'
+    '<td style="text-align:right;color:#666">${fmt(m.D)}</td>'
+    '<td style="text-align:right;color:#666">${fmt(m.E)}</td>'
+    '<td style="text-align:right;color:#666">${fmt(m.F)}</td>`;'
+)
+
+
+def build_html(old_html, new_data, prev_data, year, prev_year, run_date):
+    """
+    Bygger ny index.html-text utifrån mall i old_html, med DATA/DATA_PREV + delta-UI.
+
+    IDEMPOTENT: kan köras på en redan uppdaterad (tidigare transformerad) index.html
+    utan att duplicera knappar/CSS/kolumner — varje steg stripper sin egen
+    tidigare injicerade version innan den läggs till på nytt. Det behövs eftersom
+    nästa års körning läser IN FÖRRA årets redan-transformerade fil som mall.
+    """
     html = old_html
 
-    # 1) Undertext
+    # 1) Undertext (helt block, redan idempotent — matchar oavsett innehåll)
     html = re.sub(
         r'<p class="sub">.*?</p>',
         f'<p class="sub">290 svenska kommuner · A,B,D,F: {prev_year} · C,E: {year} (Kolada) · '
@@ -176,7 +200,17 @@ def build_html(old_html, new_data, prev_data, year, prev_year):
         html, count=1, flags=re.S,
     )
 
-    # 2) Footer
+    # 1b) Versionsnot — strip ev. gammal (inkl. omgivande tomrader), sätt in färsk
+    html = re.sub(r'\n*<p class="version-note">.*?</p>\n*', "\n\n", html, flags=re.S)
+    html = html.replace(
+        "<div class=\"sliders\" id=\"sliders\"></div>",
+        f'<p class="version-note">Senast uppdaterad: {run_date} — C och E uppdaterade till '
+        f'Kolada {year}-data (A, B, D, F oförändrat sedan {prev_year}).</p>\n\n'
+        '<div class="sliders" id="sliders"></div>',
+        1,
+    )
+
+    # 2) Footer (helt block, redan idempotent)
     html = re.sub(
         r"<footer>.*?</footer>",
         f"<footer>Källa: Kolada (C,E: {year}), PTS/dataportal.se/Webperf.se (A,B,D,F: {prev_year}, ej "
@@ -185,51 +219,59 @@ def build_html(old_html, new_data, prev_data, year, prev_year):
         html, count=1, flags=re.S,
     )
 
-    # 3) CSS för delta-kolumner (dolda som standard)
-    html = html.replace(
-        "footer{margin-top:24px;font-size:11px;color:#aaa}",
-        "footer{margin-top:24px;font-size:11px;color:#aaa}\n"
-        "footer a{color:#888}\n"
-        ".delta-col{display:none}\n"
-        "table.show-delta .delta-col{display:table-cell}\n"
-        ".delta-pos{color:#178f6b}\n"
-        ".delta-neg{color:#c44569}",
-    )
+    # 3) CSS för delta-kolumner — bara om den inte redan finns
+    if ".delta-col{display:none}" not in html:
+        html = html.replace(
+            "footer{margin-top:24px;font-size:11px;color:#aaa}",
+            "footer{margin-top:24px;font-size:11px;color:#aaa}\n"
+            "footer a{color:#888}\n"
+            ".version-note{font-size:11px;color:#999;margin-bottom:14px}\n"
+            ".delta-col{display:none}\n"
+            "table.show-delta .delta-col{display:table-cell}\n"
+            ".delta-pos{color:#178f6b}\n"
+            ".delta-neg{color:#c44569}",
+        )
 
-    # 4) Extra knapp för delta-vy
+    # 4) Delta-knapp — strip ev. gammal (år kan ha ändrats), sätt in färsk
+    html = re.sub(r'\n  <button onclick="toggleDelta\(\)" id="delta-btn">.*?</button>', "", html)
     html = html.replace(
         '<button onclick="exportCSV()">↓ Ladda ner CSV</button>',
         '<button onclick="exportCSV()">↓ Ladda ner CSV</button>\n'
         f'  <button onclick="toggleDelta()" id="delta-btn">Visa förändring {prev_year}→{year}</button>',
-    )
-
-    # 5) Extra kolumner i tabellhuvud + colgroup
-    html = html.replace(
-        "<colgroup><col><col><col><col><col><col><col><col><col></colgroup>",
-        "<colgroup><col><col><col><col><col><col><col><col><col><col class=\"delta-col\">"
-        "<col class=\"delta-col\"></colgroup>",
-    )
-    html = html.replace(
-        '<th style="text-align:right">F</th>\n</tr></thead>',
-        '<th style="text-align:right">F</th>\n'
-        f'<th class="delta-col" style="text-align:right">ΔC</th>\n'
-        f'<th class="delta-col" style="text-align:right">ΔE</th>\n'
-        "</tr></thead>",
-    )
-
-    # 6) DATA / DATA_PREV
-    data_json = json.dumps(new_data, ensure_ascii=False)
-    prev_json = json.dumps(prev_data, ensure_ascii=False)
-    html = re.sub(r"const DATA=\[.*?\];", f"const DATA={data_json};", html, count=1, flags=re.S)
-    html = html.replace(
-        f"const DATA={data_json};",
-        f"const DATA={data_json};\nconst DATA_PREV={prev_json};\nlet showDelta=false;",
         1,
     )
 
-    # 7) toggleDelta() + delta-rendering i update()
-    html = html.replace(
-        "function update(){",
+    # 5) Extra kolumner i tabellhuvud + colgroup — bara om de inte redan finns
+    if 'class="delta-col"' not in html.split("<tbody", 1)[0]:
+        html = html.replace(
+            "<colgroup><col><col><col><col><col><col><col><col><col></colgroup>",
+            "<colgroup><col><col><col><col><col><col><col><col><col><col class=\"delta-col\">"
+            "<col class=\"delta-col\"></colgroup>",
+            1,
+        )
+        html = html.replace(
+            '<th style="text-align:right">F</th>\n</tr></thead>',
+            '<th style="text-align:right">F</th>\n'
+            f'<th class="delta-col" style="text-align:right">ΔC</th>\n'
+            f'<th class="delta-col" style="text-align:right">ΔE</th>\n'
+            "</tr></thead>",
+            1,
+        )
+
+    # 6) DATA / DATA_PREV — matchar BÅDE ojusterad (const DATA=[...];) och redan
+    # transformerad (...const DATA_PREV=[...];\nlet showDelta=false;) form.
+    data_json = json.dumps(new_data, ensure_ascii=False)
+    prev_json = json.dumps(prev_data, ensure_ascii=False)
+    html = re.sub(
+        r"const DATA=\[.*?\];(\nconst DATA_PREV=\[.*?\];\nlet showDelta=false;)?",
+        f"const DATA={data_json};\nconst DATA_PREV={prev_json};\nlet showDelta=false;",
+        html, count=1, flags=re.S,
+    )
+
+    # 7) toggleDelta()+prevOf() — matchar BÅDE frånvaro och tidigare injicerad version
+    html = re.sub(
+        r"(function toggleDelta\(\)\{.*?\nfunction prevOf\(id\)\{return DATA_PREV\.find\(x=>x\.id===id\);\}\n)?"
+        r"function update\(\)\{",
         "function toggleDelta(){\n"
         "  showDelta=!showDelta;\n"
         "  document.querySelector('table').classList.toggle('show-delta',showDelta);\n"
@@ -238,41 +280,34 @@ def build_html(old_html, new_data, prev_data, year, prev_year):
         "}\n"
         "function prevOf(id){return DATA_PREV.find(x=>x.id===id);}\n"
         "function update(){",
-        1,
+        html, count=1, flags=re.S,
     )
-    html = html.replace(
-        'tr.innerHTML=`<td style="text-align:right;color:#999">${m.rank}</td>'
-        '<td style="color:${HL_COLORS[m.id]||\'#111\'};font-weight:${isHL?\'500\':\'400\'}">${m.name}</td>'
-        '<td style="text-align:right;font-weight:500">${(m.score*100).toFixed(1)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.A)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.B)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.C)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.D)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.E)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.F)}</td>`;',
+
+    # 8) tr.innerHTML — matchar BÅDE bas-mallen och den redan utökade delta-versionen
+    delta_tr = (
         "const pv=prevOf(m.id);\n"
         "    const dC=pv?Math.round((m.C-pv.C)*100):null,dE=pv?Math.round((m.E-pv.E)*100):null;\n"
         "    const dFmt=d=>d===null?'–':(d>0?'+':'')+d+(d>0?' <span class=\"delta-pos\">▲</span>'"
         ":d<0?' <span class=\"delta-neg\">▼</span>':'');\n"
-        '    tr.innerHTML=`<td style="text-align:right;color:#999">${m.rank}</td>'
-        '<td style="color:${HL_COLORS[m.id]||\'#111\'};font-weight:${isHL?\'500\':\'400\'}">${m.name}</td>'
-        '<td style="text-align:right;font-weight:500">${(m.score*100).toFixed(1)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.A)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.B)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.C)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.D)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.E)}</td>'
-        '<td style="text-align:right;color:#666">${fmt(m.F)}</td>'
+        "    " + BASE_TR[:-2] +
         '<td class="delta-col" style="text-align:right">${dFmt(dC)}</td>'
-        '<td class="delta-col" style="text-align:right">${dFmt(dE)}</td>`;',
-        1,
+        '<td class="delta-col" style="text-align:right">${dFmt(dE)}</td>`;'
     )
+    # Strip ev. tidigare delta-utökning tillbaka till bas-tr, ersätt sen alltid basen
+    html = re.sub(
+        r"const pv=prevOf\(m\.id\);\n.*?\n {4}" + re.escape(BASE_TR[:-2]) +
+        r'<td class="delta-col" style="text-align:right">\$\{dFmt\(dC\)\}</td>'
+        r'<td class="delta-col" style="text-align:right">\$\{dFmt\(dE\)\}</td>`;',
+        BASE_TR, html, flags=re.S,
+    )
+    html = html.replace(BASE_TR, delta_tr, 1)
 
-    # 8) Info-text ovanför tabellen
-    html = html.replace(
-        '<p class="tbl-info">Topp 30 + markerade städer (färgade) · Kolumner A–F = dimensionspoäng ×100</p>',
+    # 9) Info-text ovanför tabellen (helt block, redan idempotent)
+    html = re.sub(
+        r'<p class="tbl-info">.*?</p>',
         '<p class="tbl-info">Topp 30 + markerade städer (färgade) · Kolumner A–F = dimensionspoäng ×100 · '
         f'"Visa förändring" visar ΔC/ΔE i poäng sedan {prev_year}</p>',
+        html, count=1, flags=re.S,
     )
 
     return html
@@ -286,6 +321,8 @@ def main():
     ap.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parent,
                      help="Sökväg till repo-roten (default: scriptets egen mapp)")
     ap.add_argument("--dry-run", action="store_true", help="Skriv inte filer, visa bara sammanfattning")
+    ap.add_argument("--force", action="store_true",
+                     help="Kör om även om index.html redan verkar innehålla data för --year (annars avbryts)")
     args = ap.parse_args()
 
     index_path = args.repo_root / "index.html"
@@ -293,6 +330,16 @@ def main():
         sys.exit(f"Hittar inte {index_path}")
 
     old_html = index_path.read_text(encoding="utf-8")
+
+    # Skydd mot dubbelkörning: om filen redan har C,E: <year> skulle en ny körning
+    # göra DATA_PREV till samma år som DATA (delta blir ~0, jämförelsen förstörs).
+    if not args.force and re.search(rf"C,E:\s*{args.year}\b", old_html):
+        sys.exit(
+            f"index.html verkar redan innehålla C,E-data för {args.year} "
+            f"(matchar 'C,E: {args.year}' i undertexten). Avbryter för att inte skriva över "
+            f"DATA_PREV med samma år. Kör med --force om du verkligen vill hämta om."
+        )
+
     old_data = extract_data_array(old_html)
     prev_year = args.prev_year or extract_prev_year(old_html, default=args.year - 1)
     muni_ids = [m["id"] for m in old_data]
@@ -337,9 +384,11 @@ def main():
         shutil.copy2(index_path, archive_path)
         print(f"\nArkiverade nuvarande version till {archive_path}")
 
-    new_html = build_html(old_html, new_data, old_data, args.year, prev_year)
+    run_date = date.today().isoformat()
+    new_html = build_html(old_html, new_data, old_data, args.year, prev_year, run_date)
     index_path.write_text(new_html, encoding="utf-8")
-    print(f"Skrev ny {index_path} (C,E: {args.year} · A,B,D,F: {prev_year} · delta-vy tillagd).")
+    print(f"Skrev ny {index_path} (C,E: {args.year} · A,B,D,F: {prev_year} · "
+          f"versionsnot {run_date} · delta-vy tillagd).")
     print("\nGranska diffen (git diff) innan du committar/pushar.")
 
 
