@@ -148,7 +148,7 @@ def compute_dimension(kpi_ids, year, muni_ids):
         if vals:
             scores[m] = round(mean(vals), 4)
         else:
-            scores[m] = 0.5  # NA -> neutral, samma regel som resten av indexet
+            scores[m] = None  # NA -> null, hanteras i UI (uteslut/omvikta)
             na_count += 1
     return scores, coverage, na_count
 
@@ -214,7 +214,8 @@ def build_html(old_html, new_data, prev_data, year, prev_year, run_date):
     html = re.sub(
         r"<footer>.*?</footer>",
         f"<footer>Källa: Kolada (C,E: {year}), PTS/dataportal.se/Webperf.se (A,B,D,F: {prev_year}, ej "
-        f"uppdaterat) · Beräkning: min-max normalisering, viktad summa · NA → 0.5 (neutral) · "
+        f"uppdaterat) · Beräkning: min-max normalisering, viktad summa · "
+        f"NA: uteslut & omvikta (C→p25) · ≥2 saknade → utanför ranking · "
         f"<a href=\"archive/{prev_year}/index.html\">Se {prev_year}-versionen</a></footer>",
         html, count=1, flags=re.S,
     )
@@ -357,6 +358,12 @@ def main():
     new_data = []
     for m in old_data:
         nm = dict(m)  # kopierar A,B,D,F oförändrat
+        # Engångsstädning: 0.5 är NA-sentinelvärdet i den gamla min-max-normaliserade
+        # datan för A,B,F (aldrig ett äkta värde där) -> null, så den inte återinförs.
+        # D har äkta 0.0-värden (öppna dataset saknas) och rörs INTE.
+        for dim in ("A", "B", "F"):
+            if nm[dim] == 0.5:
+                nm[dim] = None
         nm["C"] = c_scores[m["id"]]
         nm["E"] = e_scores[m["id"]]
         new_data.append(nm)
@@ -364,6 +371,10 @@ def main():
     # Sammanfattning: största förändringarna (C+E kombinerat)
     diffs = []
     for old, new in zip(old_data, new_data):
+        # Guard mot None (NA): hoppa över i denna konsol-sammanfattning bara,
+        # påverkar inte sparad data.
+        if None in (old["C"], new["C"], old["E"], new["E"]):
+            continue
         d = (new["C"] - old["C"]) + (new["E"] - old["E"])
         diffs.append((d, new["name"]))
     diffs.sort(key=lambda x: abs(x[0]), reverse=True)
