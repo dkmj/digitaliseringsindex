@@ -168,16 +168,22 @@ def extract_prev_year(html_text, default):
     return int(m.group(1)) if m else default
 
 
-BASE_TR = (
-    'tr.innerHTML=`<td style="text-align:right;color:#999">${m.rank}</td>'
-    '<td style="color:${HL_COLORS[m.id]||\'#111\'};font-weight:${isHL?\'500\':\'400\'}">${m.name}</td>'
-    '<td style="text-align:right;font-weight:500">${(m.score*100).toFixed(1)}</td>'
-    '<td style="text-align:right;color:#666">${fmt(m.A)}</td>'
-    '<td style="text-align:right;color:#666">${fmt(m.B)}</td>'
-    '<td style="text-align:right;color:#666">${fmt(m.C)}</td>'
-    '<td style="text-align:right;color:#666">${fmt(m.D)}</td>'
-    '<td style="text-align:right;color:#666">${fmt(m.E)}</td>'
-    '<td style="text-align:right;color:#666">${fmt(m.F)}</td>`;'
+# Delta-cellerna som läggs till sist i tabellraden, samt de rader som räknar
+# ut dC/dE strax före den. Null-säkra: saknas C/E i något av åren blir delta
+# None och renderas som "–" istället för NaN.
+DELTA_CELLS = (
+    '<td class="delta-col" style="text-align:right">${dFmt(dC)}</td>'
+    '<td class="delta-col" style="text-align:right">${dFmt(dE)}</td>'
+)
+
+DELTA_PRELUDE = (
+    "const pv=prevOf(m.id);\n"
+    "    const dC=(m.C===null||!pv||pv.C===null)?null:Math.round((m.C-pv.C)*100);\n"
+    "    const dE=(m.E===null||!pv||pv.E===null)?null:Math.round((m.E-pv.E)*100);\n"
+    "    const dFmt=d=>d===null?'–':(d>0?'+':'')+d"
+    "+(d>0?' <span class=\"delta-pos\">▲</span>'"
+    ":d<0?' <span class=\"delta-neg\">▼</span>':'');\n"
+    "    "
 )
 
 
@@ -292,24 +298,25 @@ def build_html(old_html, new_data, prev_data, year, prev_year, run_date):
         html, count=1, flags=re.S,
     )
 
-    # 8) tr.innerHTML — matchar BÅDE bas-mallen och den redan utökade delta-versionen
-    delta_tr = (
-        "const pv=prevOf(m.id);\n"
-        "    const dC=pv?Math.round((m.C-pv.C)*100):null,dE=pv?Math.round((m.E-pv.E)*100):null;\n"
-        "    const dFmt=d=>d===null?'–':(d>0?'+':'')+d+(d>0?' <span class=\"delta-pos\">▲</span>'"
-        ":d<0?' <span class=\"delta-neg\">▼</span>':'');\n"
-        "    " + BASE_TR[:-2] +
-        '<td class="delta-col" style="text-align:right">${dFmt(dC)}</td>'
-        '<td class="delta-col" style="text-align:right">${dFmt(dE)}</td>`;'
-    )
-    # Strip ev. tidigare delta-utökning tillbaka till bas-tr, ersätt sen alltid basen
-    html = re.sub(
-        r"const pv=prevOf\(m\.id\);\n.*?\n {4}" + re.escape(BASE_TR[:-2]) +
-        r'<td class="delta-col" style="text-align:right">\$\{dFmt\(dC\)\}</td>'
-        r'<td class="delta-col" style="text-align:right">\$\{dFmt\(dE\)\}</td>`;',
-        BASE_TR, html, flags=re.S,
-    )
-    html = html.replace(BASE_TR, delta_tr, 1)
+    # 8) Delta-celler i tabellraden.
+    #
+    # Idempotensen bygger på DETEKTION, inte på strip-and-replace: sitter
+    # cellerna redan i raden lämnas raden helt orörd. Det är avgörande —
+    # raden har handredigerats sedan mallen skrevs (rankTxt, badge(m),
+    # null-säkra delta-uttryck), och en blind återställning till en hårdkodad
+    # bas-rad skulle tyst kasta bort de ändringarna. Basraden läses därför ut
+    # ur filen istället för att antas.
+    if DELTA_CELLS not in html:
+        m = re.search(r"tr\.innerHTML=`.*?`;", html, flags=re.S)
+        if not m:
+            sys.exit(
+                "Hittade ingen rad med tr.innerHTML=... i index.html — "
+                "avbryter utan att röra filen."
+            )
+        base_tr = m.group(0)
+        html = html.replace(
+            base_tr, DELTA_PRELUDE + base_tr[:-2] + DELTA_CELLS + "`;", 1
+        )
 
     # 9) Info-text ovanför tabellen (helt block, redan idempotent)
     html = re.sub(
