@@ -46,10 +46,39 @@ table.show-delta .delta-col{display:table-cell}
 .disclaimer b{color:#5c4500}
 .disclaimer ul{margin:6px 0 0 18px;padding:0}
 .disclaimer li{margin:2px 0}
+.info{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex:none;border-radius:50%;border:1px solid #c2c2c2;background:#fff;color:#8a8a8a;font-size:9px;font-weight:700;font-style:normal;line-height:1;cursor:help;position:relative;vertical-align:middle;user-select:none}
+.info:hover,.info:focus{background:#1c1c1c;border-color:#1c1c1c;color:#fff;outline:none}
+.info::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:260px;background:#1c1c1c;color:#f4f4f4;font-size:11px;font-weight:400;line-height:1.5;text-align:left;padding:9px 11px;border-radius:6px;white-space:pre-line;opacity:0;visibility:hidden;transition:opacity .12s;z-index:30;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.info::before{content:'';position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);border:5px solid transparent;border-top-color:#1c1c1c;opacity:0;visibility:hidden;z-index:31}
+.info:hover::after,.info:focus::after,.info:hover::before,.info:focus::before{opacity:1;visibility:visible}
+.info.tip-l::after{left:auto;right:-5px;transform:none}
+.info.tip-l::before{left:auto;right:1px;transform:none}
+h2.sec{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:#555;margin:0 0 8px;letter-spacing:.02em}
+.ctl{display:inline-flex;align-items:center;gap:5px}
+details.about{background:#fff;border:1px solid #e5e5e5;border-radius:8px;margin-bottom:16px}
+details.about summary{cursor:pointer;list-style:none;padding:10px 12px;font-size:12px;font-weight:500;color:#333;display:flex;align-items:center;gap:7px}
+details.about summary::-webkit-details-marker{display:none}
+details.about summary::before{content:'\25B8';color:#999;font-size:10px;transition:transform .15s}
+details.about[open] summary::before{transform:rotate(90deg)}
+details.about summary:hover{background:#fafafa;border-radius:8px}
+.about-body{padding:2px 14px 14px 14px;font-size:12px;line-height:1.6;color:#444;border-top:1px solid #f0f0f0;margin-top:2px}
+.about-body h3{font-size:11px;font-weight:600;color:#111;text-transform:uppercase;letter-spacing:.06em;margin:14px 0 5px}
+.about-body h3:first-child{margin-top:12px}
+.about-body p{margin:0 0 6px;max-width:80ch}
+.about-body ol,.about-body ul{margin:0 0 6px 18px;padding:0;max-width:78ch}
+.about-body li{margin:3px 0}
+.about-body code{background:#f2f2f2;border-radius:3px;padding:1px 4px;font-size:11px}
+.about-note{color:#777;font-size:11px;border-left:2px solid #e0e0e0;padding-left:9px;margin-top:8px!important}
+.tbl-legend{font-size:11px;color:#999;margin-bottom:6px}
+.tbl-legend b{color:#777;font-weight:500}
 </style>
 </head>
 <body>
 <h1>Digitaliseringsindex — interaktiv viktning</h1>
+
+<p class="sub">290 svenska kommuner · A,B,D,F: 2024 · C,E: 2025 (Kolada) · Justera vikterna och se ranking i realtid</p>
+
+<p class="version-note">Senast uppdaterad: 2026-08-22 — C och E uppdaterade till Kolada 2025-data (A, B, D, F oförändrat sedan 2024).</p>
 
 <div class="disclaimer">
   <b>Prototyp — eget utforskande underlag, inte en officiell eller kvalitetssäkrad ranking.</b> Läs så här innan du drar slutsatser:
@@ -61,25 +90,76 @@ table.show-delta .delta-col{display:table-cell}
   </ul>
 </div>
 
-<p class="sub">290 svenska kommuner · A,B,D,F: 2024 · C,E: 2025 (Kolada) · Justera vikterna och se ranking i realtid</p>
+<details class="about">
+<summary>Om det här verktyget — varför det finns, hur det byggdes och hur du läser det</summary>
+<div class="about-body">
 
-<p class="version-note">Senast uppdaterad: 2026-08-22 — C och E uppdaterade till Kolada 2025-data (A, B, D, F oförändrat sedan 2024).</p>
+<h3>Varför</h3>
+<p>Det finns ett kommersiellt digitaliseringsindex som — så vitt jag kan bedöma — är det enda som på vetenskaplig grund säger något verkligt validt om en kommuns <em>grad av digitalisering</em>. Det är stängt, och Uppsala är inte kund där. Den här sidan är <b>ett första spadtag</b> mot ett alternativ byggt enbart på öppet tillgängliga data: trubbigare metod, men gratis och möjlig att granska rad för rad.</p>
+
+<h3>Hur den blev till</h3>
+<ol>
+<li>Inventering av alla datakällor som överhuvudtaget skulle kunna säga något om kommunal digitalisering.</li>
+<li><b>Kolada</b> föll ut tidigt som bärande källa — data laddades ned och analyserades i RStudio.</li>
+<li>Kompletterades med dataset från <b>DIGG / dataportal.se</b> och <b>PTS</b> (skrapade från webben) samt <b>Webperf.se</b>.</li>
+<li>Indikatorerna grupperades i sex egna dimensioner, <b>A–F</b>, och vägdes ihop till en poäng. Indelningen är mitt eget val, inte en etablerad modell.</li>
+</ol>
+<p class="about-note">Beräkningsskriptet för A, B, D och F finns inte kvar. Därför uppdateras numera bara C och E — de enda dimensioner som är 100 % Kolada och därmed går att räkna om utan att gissa på den gamla blandningen. Metod och begränsningar i detalj: <code>UPPDATERING.md</code> i <a href="https://github.com/dkmj/digitaliseringsindex">repot</a>.</p>
+
+<h3>Så här läser du sidan</h3>
+<ol>
+<li><b>Vikterna</b> — dra i reglagen för att bestämma hur mycket varje dimension ska betyda. Allt nedanför räknas om direkt.</li>
+<li><b>Jämförelsekommunerna</b> — Uppsala, Stockholm, Göteborg och Malmö visar sin aktuella placering hela tiden.</li>
+<li><b>Diagrammet</b> visar topp 10. <b>Tabellen</b> visar topp 30 plus de färgade kommunerna även om de ligger längre ned.</li>
+<li><b>Ladda ner CSV</b> ger hela listan — alla 290 kommuner — med precis de vikter du satt.</li>
+</ol>
+<p>Klickbart på sidan: de tre knapparna, alla sex reglage, <b>i</b>-ikonerna (håll musen över eller tabba dit) och arkivlänken längst ned. Tabellraderna är inte klickbara.</p>
+
+<h3>Det viktigaste testet</h3>
+<p>Dra ett reglage till 0 och sedan till 50, och se hur mycket topplistan rör sig. Gör den det mycket är rankingen mer ett uttryck för viktvalet än för verkligheten — och då bör ingen enskild placering citeras som ett faktum.</p>
+</div>
+</details>
+
+<h2 class="sec" id="sec-weights">Vikter — hur mycket varje dimension ska betyda <span class="info" tabindex="0" role="note" data-tip="Vikterna är ditt eget val, inte en officiell modell — standardläget 25/20/20/5/20/10 är bara ett exempel.
+
+Varje dimension kan vägas 0–50 %. Dra ett reglage och se hur ranking, diagram och tabell räknas om direkt.">i</span></h2>
 
 <div class="sliders" id="sliders"></div>
 
 <div class="sum-row">
   <span>Summa vikter:</span>
   <span id="sum-display">100%</span>
-  <button onclick="normalize()">Normalisera till 100%</button>
-  <button onclick="exportCSV()">↓ Ladda ner CSV</button>
-  <button onclick="toggleDelta()" id="delta-btn">Visa förändring 2024→2025</button>
+  <span class="info" tabindex="0" role="note" data-tip="Summan behöver inte bli exakt 100 %. Poängen räknas som ett viktat medelvärde över de dimensioner kommunen faktiskt har data för, så bara vikternas inbördes förhållande påverkar rankingen.
+
+Grön = 100 %, orange = under, röd = över.">i</span>
+  <span class="ctl"><button onclick="normalize()">Normalisera till 100%</button><span class="info" tabindex="0" role="note" data-tip="Skalar om dina vikter proportionellt så att de summerar till exakt 100 %.
+
+Rankingen påverkas inte — siffrorna blir bara lättare att prata om och jämföra med andras viktningar.">i</span></span>
+  <span class="ctl"><button onclick="exportCSV()">↓ Ladda ner CSV</button><span class="info" tabindex="0" role="note" data-tip="Laddar ner hela listan — alla 290 kommuner — med de vikter du satt just nu.
+
+Filen innehåller också varje dimensionspoäng, antal dimensioner med data och en flagga för låg täckning.">i</span></span>
+  <span class="ctl"><button onclick="toggleDelta()" id="delta-btn">Visa förändring 2024→2025</button><span class="info" tabindex="0" role="note" data-tip="Fäller ut två extra kolumner i tabellen: hur många poäng dimension C och E har flyttat sig sedan förra mätningen.
+
+Övriga dimensioner har ingen ny mätning att jämföra mot och saknar därför delta.">i</span></span>
 </div>
 
+<h2 class="sec">Jämförelsekommuner <span class="info" tabindex="0" role="note" data-tip="De fyra kommuner som följs särskilt. Uppsala är utgångspunkten för hela verktyget — de tre storstäderna finns med som referens.
+
+Placeringen räknas bland kommuner med tillräcklig datatäckning och uppdateras direkt när du drar i vikterna. Samma färg används för kommunen i diagram och tabell.">i</span></h2>
+
 <div class="cards" id="city-cards"></div>
+
+<h2 class="sec">Topp 10 med dina vikter <span class="info" tabindex="0" role="note" data-tip="De tio högst rankade kommunerna just nu. Håll musen över en stapel för exakt poäng.
+
+Obs: y-axeln börjar inte på noll utan strax under lägsta stapeln — små skillnader ser därför större ut än de är.">i</span></h2>
 
 <div class="chart-wrap">
   <canvas id="rankChart" role="img" aria-label="Stapeldiagram topp 10 kommuner"></canvas>
 </div>
+
+<h2 class="sec">Hela rankingen <span class="info" tabindex="0" role="note" data-tip="Kolumnerna A–F är dimensionspoängen ×100 — samma dimensioner som reglagen längst upp.
+
+Alla poäng är relativa: 100 betyder bäst i landet på de ingående indikatorerna, inte 'färdigdigitaliserad'. Raderna är inte klickbara — använd CSV-exporten för hela materialet.">i</span></h2>
 
 <p class="tbl-info">Topp 30 + markerade städer (färgade) · Kolumner A–F = dimensionspoäng ×100 · "Visa förändring" visar ΔC/ΔE i poäng sedan 2024</p>
 <table>
@@ -87,7 +167,9 @@ table.show-delta .delta-col{display:table-cell}
 <thead><tr>
 <th style="text-align:right">#</th>
 <th style="text-align:left">Kommun</th>
-<th style="text-align:right">Poäng</th>
+<th style="text-align:right">Poäng <span class="info" tabindex="0" role="note" data-tip="Viktat medelvärde av kommunens dimensionspoäng, ×100.
+
+Saknas en dimension utesluts den och vikterna omfördelas — utom för C, där saknat värde tolkas som ett lågt värde (percentil 25) eftersom indikatorerna där är ja/nej-frågor.">i</span></th>
 <th style="text-align:right">A</th>
 <th style="text-align:right">B</th>
 <th style="text-align:right">C</th>
@@ -99,6 +181,7 @@ table.show-delta .delta-col{display:table-cell}
 </tr></thead>
 <tbody id="rank-tbody"></tbody>
 </table>
+<p class="tbl-legend"><b>Teckenförklaring:</b> färgat kommunnamn = jämförelsekommun · <span style="color:#c0392b">⚠4/6</span> = antal dimensioner med data · – = värde saknas · ··· = hopp i listan</p>
 
 <footer>Källa: Kolada (C,E: 2025), PTS/dataportal.se/Webperf.se (A,B,D,F: 2024, ej uppdaterat) · Beräkning: min-max normalisering, viktad summa · NA: uteslut & omvikta (C→p25) · ≥2 saknade → utanför ranking · <a href="archive/2024/index.html">Se 2024-versionen</a></footer>
 
@@ -109,12 +192,12 @@ const DATA_PREV=[{"id": "1471", "name": "Götene", "A": 0.8303, "B": 0.9755, "C"
 let showDelta=false;
 
 const DIMS=[
-  {key:'A',label:'A — Infrastruktur',color:'#3266ad',default:25,desc:'PTS 70% + Kolada A 30%'},
-  {key:'B',label:'B — E-tjänster / webb',color:'#178f6b',default:20,desc:'Kolada B 50% + Webperf 50%'},
-  {key:'C',label:'C — Styrning & ledning',color:'#7c3aed',default:20,desc:'Kolada C'},
-  {key:'D',label:'D — Öppna data',color:'#d97706',default:5,desc:'dataportal.se datasets'},
-  {key:'E',label:'E — Kompetens',color:'#c44569',default:20,desc:'Kolada E'},
-  {key:'F',label:'F — Webbkvalitet',color:'#0891b2',default:10,desc:'Webperf övergripande'},
+  {key:'A',label:'A — Infrastruktur',color:'#3266ad',default:25,desc:'PTS 70% + Kolada A 30%',tip:'Bredband och uppkopplingsförutsättningar i kommunen. Vägs ihop av PTS bredbandskartläggning (70 %) och Kolada-indikatorer (30 %).\n\n2024 års underlag — uppdateras inte i nuvarande körningar.'},
+  {key:'B',label:'B — E-tjänster / webb',color:'#178f6b',default:20,desc:'Kolada B 50% + Webperf 50%',tip:'Kommunens digitala tjänster mot invånare. Kolada (50 %) + Webperf.se (50 %).\n\n2024 års underlag — uppdateras inte i nuvarande körningar.'},
+  {key:'C',label:'C — Styrning & ledning',color:'#7c3aed',default:20,desc:'Kolada C',tip:'Åtta ja/nej-indikatorer i Kolada om digital styrning och automatiserad handläggning — ledningssystem för välfärdsteknik, automatiserade processer inom äldreomsorg, LSS och SoL m.m.\n\n100 % Kolada och därmed uppdaterad till 2025 (tillsammans med E).'},
+  {key:'D',label:'D — Öppna data',color:'#d97706',default:5,desc:'dataportal.se datasets',tip:'Antal öppna dataset som kommunen publicerat på dataportal.se (DIGG).\n\n2024 års underlag — uppdateras inte i nuvarande körningar.'},
+  {key:'E',label:'E — Kompetens',color:'#c44569',default:20,desc:'Kolada E',tip:'Undervisning i digital källkritik enligt Kolada — andel bland pedagogisk personal samt elever i åk 5, åk 8 och gymnasiets år 2.\n\n100 % Kolada och därmed uppdaterad till 2025 (tillsammans med C).'},
+  {key:'F',label:'F — Webbkvalitet',color:'#0891b2',default:10,desc:'Webperf övergripande',tip:'Webperf.se övergripande betyg på kommunens webbplats — prestanda, tillgänglighet och standardföljsamhet.\n\n2024 års underlag — uppdateras inte i nuvarande körningar.'},
 ];
 const HL_COLORS={'0380':'#d85a30','0180':'#3266ad','1480':'#178f6b','1280':'#7c3aed'};
 const HL=new Set(Object.keys(HL_COLORS));
@@ -122,7 +205,7 @@ const HL=new Set(Object.keys(HL_COLORS));
 const sc=document.getElementById('sliders');
 DIMS.forEach(d=>{
   const row=document.createElement('div');row.className='sl-row';
-  row.innerHTML=`<span class="sl-label" style="color:${d.color}">${d.label}</span><span class="sl-desc">${d.desc}</span><input type="range" id="sl-${d.key}" min="0" max="50" step="1" value="${d.default}"><span class="sl-val" id="val-${d.key}">${d.default}%</span>`;
+  row.innerHTML=`<span class="sl-label" style="color:${d.color}">${d.label}</span><span class="info" tabindex="0" role="note" data-tip="${d.tip}">i</span><span class="sl-desc">${d.desc}</span><input type="range" id="sl-${d.key}" min="0" max="50" step="1" value="${d.default}"><span class="sl-val" id="val-${d.key}">${d.default}%</span>`;
   sc.appendChild(row);
   document.getElementById('sl-'+d.key).addEventListener('input',update);
 });

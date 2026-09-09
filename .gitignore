@@ -1,2 +1,6 @@
 .venv/
 .git_locks_to_move/
+__pycache__/
+*.pyc
+.playwright-mcp/
+.DS_Store

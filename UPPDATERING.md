@@ -63,3 +63,22 @@ git diff --stat                      # granska ändringen
 ```
 
 Nästa år: `python3 update_kolada_data.py --year 2026`.
+
+## UI-förklaringar (2026-09-09)
+
+`index.html` har fått en utfällbar "Om det här verktyget"-sektion (bakgrund,
+syfte, hur sidan läses) samt info-ikoner (`<span class="info" data-tip="…">`)
+vid varje reglage, knapp, sektionsrubrik och Poäng-kolumnen.
+
+Två saker i `update_kolada_data.py` ändrades för att regenereringen ska
+överleva detta:
+
+- Versionsnoten sätts numera in före `<div class="disclaimer">` istället för
+  före `<div class="sliders">` — sliders föregås nu av rubriken
+  `<h2 class="sec" id="sec-weights">`.
+- Delta-knappen byter bara etikett om den redan finns (den ligger inuti ett
+  `<span class="ctl">` med info-ikon och får inte flyttas). Saknas den helt
+  sätts den in efter CSV-knappen som förut.
+
+Verifierat: `build_html()` är idempotent på den nya filen (två körningar ger
+identisk output).

@@ -203,10 +203,10 @@ def build_html(old_html, new_data, prev_data, year, prev_year, run_date):
     # 1b) Versionsnot — strip ev. gammal (inkl. omgivande tomrader), sätt in färsk
     html = re.sub(r'\n*<p class="version-note">.*?</p>\n*', "\n\n", html, flags=re.S)
     html = html.replace(
-        "<div class=\"sliders\" id=\"sliders\"></div>",
+        '<div class="disclaimer">',
         f'<p class="version-note">Senast uppdaterad: {run_date} — C och E uppdaterade till '
         f'Kolada {year}-data (A, B, D, F oförändrat sedan {prev_year}).</p>\n\n'
-        '<div class="sliders" id="sliders"></div>',
+        '<div class="disclaimer">',
         1,
     )
 
@@ -233,14 +233,22 @@ def build_html(old_html, new_data, prev_data, year, prev_year, run_date):
             ".delta-neg{color:#c44569}",
         )
 
-    # 4) Delta-knapp — strip ev. gammal (år kan ha ändrats), sätt in färsk
-    html = re.sub(r'\n  <button onclick="toggleDelta\(\)" id="delta-btn">.*?</button>', "", html)
-    html = html.replace(
-        '<button onclick="exportCSV()">↓ Ladda ner CSV</button>',
-        '<button onclick="exportCSV()">↓ Ladda ner CSV</button>\n'
-        f'  <button onclick="toggleDelta()" id="delta-btn">Visa förändring {prev_year}→{year}</button>',
-        1,
-    )
+    # 4) Delta-knapp — byt bara etiketten om knappen redan finns (den kan sitta
+    # inuti ett <span class="ctl"> med info-ikon; då får den inte flyttas).
+    # Saknas den helt (ojusterad grundmall) sätts den in efter CSV-knappen.
+    if 'id="delta-btn"' in html:
+        html = re.sub(
+            r'(<button onclick="toggleDelta\(\)" id="delta-btn">).*?(</button>)',
+            lambda m: m.group(1) + f"Visa förändring {prev_year}→{year}" + m.group(2),
+            html, count=1, flags=re.S,
+        )
+    else:
+        html = html.replace(
+            '<button onclick="exportCSV()">↓ Ladda ner CSV</button>',
+            '<button onclick="exportCSV()">↓ Ladda ner CSV</button>\n'
+            f'  <button onclick="toggleDelta()" id="delta-btn">Visa förändring {prev_year}→{year}</button>',
+            1,
+        )
 
     # 5) Extra kolumner i tabellhuvud + colgroup — bara om de inte redan finns
     if 'class="delta-col"' not in html.split("<tbody", 1)[0]:
